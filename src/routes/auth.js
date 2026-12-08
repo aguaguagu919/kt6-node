@@ -10,7 +10,7 @@ const credentials = {
   email: Joi.string().trim().lowercase().email().required(),
   password: Joi.string().min(8).max(72).required()
 };
-const cookie = { httpOnly: true, sameSite: 'strict', secure: process.env.NODE_ENV === 'production', path: '/auth' };
+const cookie = { httpOnly: true, sameSite: 'strict', secure: (process.env.COOKIE_SECURE ? process.env.COOKIE_SECURE === 'true' : process.env.NODE_ENV === 'production'), path: '/auth' };
 const lifetime = 7 * 24 * 60 * 60 * 1000;
 const digest = token => crypto.createHash('sha256').update(token).digest('hex');
 
@@ -21,7 +21,7 @@ router.post('/register', async (req, res) => {
   const user = await db.user.create({ data: { name, email, passwordHash: await bcrypt.hash(password, 12) }, select: publicUser });
   res.status(201).json(user);
 });
-router.post('/login', rateLimit({ windowMs: 900000, limit: 10, standardHeaders: 'draft-7', legacyHeaders: false, message: { error: 'Too many attempts' } }), async (req, res) => {
+router.post('/login', rateLimit({ store: require('../redis').loginStore(), windowMs: 900000, limit: 10, standardHeaders: 'draft-7', legacyHeaders: false, message: { error: 'Too many attempts' } }), async (req, res) => {
   const { value, error } = Joi.object(credentials).required().validate(req.body);
   if (error) return res.status(400).json({ error: 'Invalid credentials' });
   const user = await db.user.findUnique({ where: { email: value.email } });
@@ -41,3 +41,4 @@ router.post('/logout', async (req, res) => {
 });
 router.get('/me', authenticate, (req, res) => res.json(req.user));
 module.exports = router;
+

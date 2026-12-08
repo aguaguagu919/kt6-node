@@ -1,0 +1,22 @@
+name: API and Docker Compose
+on: [push, workflow_dispatch]
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci && npm test
+      - name: Start Docker Compose and check API
+        shell: bash
+        run: |
+          export JWT_SECRET=$(openssl rand -hex 32)
+          export POSTGRES_PASSWORD=$(openssl rand -hex 24)
+          docker compose up -d --build
+          trap 'docker compose logs app; docker compose down -v' EXIT
+          curl --retry 40 --retry-all-errors --retry-delay 2 -fsS http://localhost:3000/health
+          curl -fsS http://localhost:3000/api/docs/openapi.json | jq -e '.paths["/api/tags"]'
+          node scripts/smoke.js

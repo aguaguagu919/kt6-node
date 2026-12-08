@@ -85,3 +85,21 @@ test('чат проверяет JWT и доставляет сообщения �
     await new Promise(resolve => io.close(resolve));
   }
 });
+
+test('модератор управляет тегами, читатель может их просматривать', async () => {
+  const tags = '/api/tags';
+  await request(app).post(tags).auth(token, { type: 'bearer' }).send({ name: 'web' }).expect(403);
+  await db.user.update({ where: { id: author.id }, data: { role: 'MODERATOR' } });
+  const created = await request(app).post(tags).auth(token, { type: 'bearer' }).send({ name: 'web' }).expect(201);
+  const url = tags + '/' + created.body.id;
+  await request(app).patch(url).auth(token, { type: 'bearer' }).send({ name: 'backend' }).expect(200);
+  await request(app).get(url).auth(other, { type: 'bearer' }).expect(200);
+  const list = await request(app).get(tags + '?search=backend').auth(other, { type: 'bearer' }).expect(200);
+  expect(list.body.meta.total).toBe(1);
+  await request(app).delete(url).auth(token, { type: 'bearer' }).expect(204);
+});
+test('Swagger UI и спецификация доступны', async () => {
+  await request(app).get('/api/docs/').expect(200);
+  const res = await request(app).get('/api/docs/openapi.json').expect(200);
+  expect(res.body.paths['/api/posts/{id}'].patch).toBeDefined();
+});
